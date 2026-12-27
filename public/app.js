@@ -11,6 +11,7 @@ function samplePortfolios() {
 let template = 0
 let active = 0
 let mode = 'full'
+let depositOnly = false
 let revisions = [0, 0]
 let customEdited = false
 const money = (cents) => (cents / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' })
@@ -88,7 +89,7 @@ async function load(index, input, append = false) {
         'Check each symbol, value and total against the original.',
       append,
     )
-    if (!append && !cards[1 - index].querySelector('tbody tr')) selectCard(1 - index)
+    if (!depositOnly && !append && !cards[1 - index].querySelector('tbody tr')) selectCard(1 - index)
   } catch (e) {
     if (token === revisions[index]) notice.textContent = e.message
   } finally {
@@ -151,7 +152,7 @@ document.onpaste = (e) => {
   const text = e.clipboardData.getData('text')
   if (file || (text.includes('$') && text.includes('\n'))) {
     e.preventDefault()
-    load(active, file || text)
+    load(depositOnly ? template : active, file || text)
   }
 }
 function portfolio(card) {
@@ -184,11 +185,12 @@ function allocate(amount, weights) {
 }
 function inputs() {
   const model = portfolio(cards[template])
-  const account = portfolio(cards[1 - template])
+  const account = depositOnly ? {} : portfolio(cards[1 - template])
   const deposit = cents($('#amount').value)
   if (!total(model)) throw Error('Add a template with a positive market value.')
-  if (!Object.keys(account).length) throw Error('Add your account holdings or a CAD row for cash.')
   const symbols = [...new Set([...Object.keys(model), ...Object.keys(account), 'CAD'])]
+  if (depositOnly) return { model, account, deposit, symbols }
+  if (!Object.keys(account).length) throw Error('Add your account holdings or a CAD row for cash.')
   const targets = allocate(total(account) + deposit, model)
   const gaps = {}
   for (const s of symbols) gaps[s] = (targets[s] || 0) - (account[s] || 0)
@@ -227,10 +229,32 @@ function showSummary(card) {
   }
 }
 
+function chooseWorkflow(single) {
+  if (single === depositOnly) return
+  depositOnly = single
+  customEdited = false
+  selectCard(template)
+  $('.workspace').classList.toggle('single', single)
+  $('#compare').setAttribute('aria-pressed', !single)
+  $('#depositOnly').setAttribute('aria-pressed', single)
+  $('#introText').textContent = single
+    ? 'Paste a template and enter your deposit to see how much to buy of each symbol.'
+    : 'Match your account to a template with a list of buys and sells.'
+  $('#amountLabel').textContent = single ? 'Deposit amount' : 'Add money'
+  $('#calculateLabel').textContent = single ? 'Create buy checklist' : 'Calculate trades'
+  $('#swapRoles').hidden = single
+  $('.strategy').hidden = single
+  $('.deposit small').hidden = single
+  $('#cashOption').hidden = !single
+  refresh()
+}
+
 function refresh() {
   $('#results').hidden = true
   message()
   for (const card of cards) {
+    card.hidden = depositOnly && card !== cards[template]
+    card.querySelector('.role').hidden = depositOnly
     const count = card.querySelectorAll('tbody tr').length
     card.querySelector('.loaded').hidden = !count
     card.querySelector('.drop').hidden = !!count
@@ -246,19 +270,33 @@ function refresh() {
     buy: 'Use only the new deposit. Split it in proportion to each shortfall, including cash.',
     custom: 'Enter how much of the deposit to spend on each symbol. Any remainder stays in cash.',
   }[mode]
+  if (depositOnly) {
+    $('#hint').textContent = $('#investAll').checked
+      ? 'The full deposit is divided among securities. Edit a purchase to keep some cash.'
+      : 'The template’s CAD share stays in cash. Edit any buy amount to adjust the split.'
+  }
+  $('#restoreWeights').hidden = true
   const split = $('#split')
   const saved = new Map()
-  if (customEdited && mode === 'custom') {
+  if (customEdited && mode === 'custom' && !depositOnly) {
     for (const input of split.querySelectorAll('input')) saved.set(input.dataset.symbol, input.value)
   }
   if (mode !== 'custom') customEdited = false
   split.replaceChildren()
-  if (mode !== 'custom') return
+  if (!depositOnly && mode !== 'custom') return
+  if (depositOnly && !cards[template].querySelector('tbody tr')) return
   try {
     const { symbols, deposit, model } = inputs()
-    const amounts = allocate(deposit, model)
+    const weights = { ...model }
+    if (depositOnly) {
+      if (!deposit) throw Error('Enter a positive deposit to preview purchases.')
+      if ($('#investAll').checked) delete weights.CAD
+      if (!total(weights)) throw Error('Add a security with a positive value to invest the full deposit.')
+      $('#restoreWeights').hidden = false
+    }
+    const amounts = allocate(deposit, weights)
     split.innerHTML =
-      '<table><thead><tr><th>Symbol</th><th>Buy amount (CAD)</th><th>Deposit share</th></tr></thead><tbody></tbody></table><div class="summary"></div>'
+      '<table><thead><tr><th>Symbol</th><th>Buy (CAD)</th><th>Deposit %</th></tr></thead><tbody></tbody></table><div class="summary" role="status"></div>'
     for (const s of symbols.filter((s) => s !== 'CAD')) {
       const tr = split.querySelector('tbody').insertRow()
       tr.innerHTML = `<td>${s}</td><td><input autocomplete="off" inputmode="decimal" aria-label="Buy ${s}" data-symbol="${s}" value="${((amounts[s] || 0) / 100).toFixed(2)}"></td><td></td>`
@@ -268,7 +306,7 @@ function refresh() {
         input.value = saved.get(input.dataset.symbol) || '0.00'
     }
     split.oninput = () => {
-      customEdited = true
+      customEdited = !depositOnly
       updateSplit()
     }
     updateSplit()
@@ -305,12 +343,15 @@ function percent(value, base) {
 }
 function calculate() {
   try {
-    if (cards.some((card) => card.dataset.reading)) throw Error('Wait for the screenshot to finish reading.')
+    if (cards.some((card) => !card.hidden && card.dataset.reading))
+      throw Error('Wait for the screenshot to finish reading.')
     const { model, account, symbols, deposit, gaps } = inputs()
     let changes = gaps
-    if (mode !== 'full') {
+    if (depositOnly || mode !== 'full') {
+      if (depositOnly && !$('#split tbody'))
+        throw Error($('#split').textContent || 'Enter the template and deposit.')
       if (!deposit) throw Error('Enter money to add for this mode.')
-      if (mode === 'buy') {
+      if (!depositOnly && mode === 'buy') {
         const shortfalls = {}
         for (const s of symbols) shortfalls[s] = Math.max(gaps[s], 0)
         changes = allocate(deposit, shortfalls)
@@ -322,7 +363,7 @@ function calculate() {
     const securities = symbols.filter((symbol) => symbol !== 'CAD')
     const sales = securities.filter((symbol) => changes[symbol] < 0)
     const purchases = securities.filter((symbol) => changes[symbol] > 0)
-    const holds = securities.filter((symbol) => !changes[symbol])
+    const holds = depositOnly ? [] : securities.filter((symbol) => !changes[symbol])
     const buys = sum(purchases.map((symbol) => changes[symbol]))
     const sells = sum(sales.map((symbol) => -changes[symbol]))
     const opening = account.CAD || 0
@@ -330,15 +371,21 @@ function calculate() {
     const cash = available - buys
     const end = total(account) + deposit
     const result = $('#results')
-    const balances = [
-      ['Starting cash', opening],
-      ['Deposit', deposit],
-      ['Sale proceeds', sells],
-      ['Cash before buys', available],
-      ['Purchases', buys],
-      ['Ending cash', cash],
-    ]
-    result.innerHTML = `<div class="head"><h2>Trade plan</h2><button class="outline" id="export">Download CSV</button></div>
+    const balances = depositOnly
+      ? [
+          ['Deposit', deposit],
+          ['Purchases', buys],
+          ['Cash to keep', cash],
+        ]
+      : [
+          ['Starting cash', opening],
+          ['Deposit', deposit],
+          ['Sale proceeds', sells],
+          ['Cash before buys', available],
+          ['Purchases', buys],
+          ['Ending cash', cash],
+        ]
+    result.innerHTML = `<div class="head"><h2>${depositOnly ? 'Deposit plan' : 'Trade plan'}</h2><button class="outline" id="export">Download CSV</button></div>
       <div class="summary">${balances.map(([name, value]) => `<div><small>${name}</small><b>${money(value)}</b></div>`).join('')}</div>
       <div class="progress" hidden aria-live="polite">
         <div>Cash left (CAD)<strong></strong></div>
@@ -347,11 +394,15 @@ function calculate() {
       </div>
       <p>Check each completed step. Edit the amount below the checkmark to match the cash received or spent in Wealthsimple. Projections use planned amounts.</p>
       <div class="steps"></div>
-      <div class="summary"><strong>Projected account total</strong><b>${money(end)}</b></div>
-      <details><summary>Projected holdings and weights</summary>
-      <div class="scroll"><table><thead><tr><th>Symbol</th><th>Current</th><th>Template %</th><th>After trades</th><th>After %</th></tr></thead><tbody></tbody></table></div></details>
+      <div class="summary"><strong>${depositOnly ? 'Total allocated' : 'Projected account total'}</strong><b>${money(end)}</b></div>
+      <details><summary>${depositOnly ? 'Deposit allocation and weights' : 'Projected holdings and weights'}</summary>
+      <div class="scroll"><table><thead><tr><th>Symbol</th>${depositOnly ? '<th>Template %</th><th>Allocation</th><th>Deposit %</th>' : '<th>Current</th><th>Template %</th><th>After trades</th><th>After %</th>'}</tr></thead><tbody></tbody></table></div></details>
       <p>Estimates use the entered values before fees, currency conversion and price changes. Check tickers and order currencies before trading.</p>`
-    const csv = ['Step,Action,Symbol,Amount CAD,Cash after CAD,Current CAD,Template %,After CAD,After %']
+    const csv = [
+      depositOnly
+        ? 'Step,Action,Symbol,Amount CAD,Cash after CAD,Template %,Allocation CAD,Deposit %'
+        : 'Step,Action,Symbol,Amount CAD,Cash after CAD,Current CAD,Template %,After CAD,After %',
+    ]
     const steps = result.querySelector('.steps')
     let step = 0
     let balance = opening
@@ -369,25 +420,22 @@ function calculate() {
         'Confirm the deposit is available in your account. Cash after deposit is ' + money(balance) + '.',
       )
       funding.insertAdjacentHTML('beforeend', '<div class="confirmDeposit"></div>')
-      csv.push(
-        [step, 'Deposit', 'CAD', (deposit / 100).toFixed(2), (balance / 100).toFixed(2), '', '', '', ''].join(
-          ',',
-        ),
-      )
+      const fundingRow = [step, 'Deposit', 'CAD', (deposit / 100).toFixed(2), (balance / 100).toFixed(2)]
+      csv.push(fundingRow.concat(Array(depositOnly ? 3 : 4).fill('')).join(','))
     }
     function tradeGroup(list, action, amount, description) {
       if (!list.length) return
       const block = heading(action + ' · ' + money(amount), description)
       block.insertAdjacentHTML(
         'beforeend',
-        '<div class="scroll"><table><thead><tr><th>Done · CAD</th><th>Symbol</th><th>Action</th><th>Planned CAD</th><th>Planned cash after</th><th>Holding after</th></tr></thead><tbody></tbody></table></div>',
+        `<div class="scroll"><table><thead><tr><th>Done · CAD</th><th>Symbol</th><th>Action</th><th>Planned CAD</th><th>Planned cash after</th>${depositOnly ? '' : '<th>Holding after</th>'}</tr></thead><tbody></tbody></table></div>`,
       )
       for (const symbol of list) {
         const change = changes[symbol]
         balance -= change
         const after = (account[symbol] || 0) + change
         const tr = block.querySelector('tbody').insertRow()
-        tr.innerHTML = `<td class="order" data-symbol="${symbol}"></td><td><b>${symbol}</b></td><td><b class="${action.toLowerCase()}">${action}</b></td><td><b>${money(Math.abs(change))}</b></td><td>${money(balance)}</td><td>${money(after)}</td>`
+        tr.innerHTML = `<td class="order" data-symbol="${symbol}"></td><td><b>${symbol}</b></td><td><b class="${action.toLowerCase()}">${action}</b></td><td><b>${money(Math.abs(change))}</b></td><td>${money(balance)}</td>${depositOnly ? '' : `<td>${money(after)}</td>`}`
         exportRow(symbol, action, step, (balance / 100).toFixed(2))
       }
     }
@@ -403,7 +451,7 @@ function calculate() {
           symbol,
           (amount / 100).toFixed(2),
           runningCash,
-          (current / 100).toFixed(2),
+          ...(depositOnly ? [] : [(current / 100).toFixed(2)]),
           percent(model[symbol] || 0, total(model)),
           (after / 100).toFixed(2),
           percent(after, end),
@@ -432,7 +480,7 @@ function calculate() {
       const current = account[symbol] || 0
       const after = current + (changes[symbol] || 0)
       const tr = result.querySelector('details tbody').insertRow()
-      tr.innerHTML = `<td>${symbol}</td><td>${money(current)}</td><td>${percent(model[symbol] || 0, total(model))}</td><td>${money(after)}</td><td>${percent(after, end)}</td>`
+      tr.innerHTML = `<td>${symbol}</td>${depositOnly ? '' : `<td>${money(current)}</td>`}<td>${percent(model[symbol] || 0, total(model))}</td><td>${money(after)}</td><td>${percent(after, end)}</td>`
     }
     trackProgress(result, opening, deposit, changes)
     $('#export').onclick = () => {
@@ -449,6 +497,10 @@ function calculate() {
     message(e.message, true)
   }
 }
+$('#compare').onclick = () => chooseWorkflow(false)
+$('#depositOnly').onclick = () => chooseWorkflow(true)
+$('#investAll').onchange = refresh
+$('#restoreWeights').onclick = refresh
 $('#calculate').onclick = calculate
 $('#amount').oninput = refresh
 $('#swapRoles').onclick = () => setTemplate(1 - template)
@@ -459,7 +511,13 @@ $('#example').onclick = () => {
   customEdited = false
   mode = 'full'
   $('#amount').value = ''
-  samplePortfolios().forEach((holdings, index) => populate(index, Object.entries(holdings)))
+  const examples = samplePortfolios()
+  if (depositOnly) {
+    $('#amount').value = String(total(examples[1]))
+    populate(0, Object.entries(examples[0]))
+    populate(1, [])
+    selectCard(0)
+  } else examples.forEach((holdings, index) => populate(index, Object.entries(holdings)))
   setTemplate(0)
   message('Example loaded with fictional symbols and generated values.')
 }

@@ -631,3 +631,49 @@ tbody input {
 .steps .scroll {
   overflow-x: auto;
 }
+.workflow {
+  margin: 0 0 20px;
+  max-width: 410px;
+}
+.single {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+.single .cards {
+  display: block;
+}
+.single .settings {
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+#cashOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+#investAll {
+  accent-color: var(--blue);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+#restoreWeights {
+  justify-self: start;
+  font-size: 13px;
+}
+.single #split {
+  overflow-x: auto;
+}
+.single #split input {
+  max-width: 130px;
+}
+@media (max-width: 800px) {
+  .single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
