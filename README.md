@@ -1,6 +1,8 @@
 # Folio
 
-Folio turns two CAD portfolios into a trade checklist. Choose a template, verify the extracted holdings and cash, and calculate a full rebalance, deposit-only purchases or a custom split. Mark filled trades and enter actual proceeds or costs to track cash.
+Compare two portfolios and see exactly what to buy or sell to match the target allocation.
+
+Choose a template, verify the extracted holdings and cash, and calculate a full rebalance, deposit-only purchases or a custom split. Mark filled trades and enter actual proceeds or costs to track cash.
 
 ## Run locally
 

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Folio · Portfolio rebalancer</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="tesseract.min.js"></script>
+    <script defer src="read.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="3" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+      </symbol>
+      <symbol id="upload" viewBox="0 0 24 24">
+        <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+      </symbol>
+      <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h16l-4-4M20 16H4l4 4" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+      <symbol id="resetIcon" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7" /></symbol>
+      <symbol id="sample" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3zM3 6V4h8l2 2h6v3" /></symbol>
+    </svg>
+    <header>
+      <nav>
+        <strong
+          ><span class="logo"><i></i><i></i><i></i></span>Folio</strong
+        >
+        <span class="privacy"
+          ><svg><use href="#lock" /></svg>Local only · Refresh clears progress</span
+        >
+        <button id="reset">
+          <svg><use href="#resetIcon" /></svg>Reset
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Portfolio rebalancer</h1>
+          <p>Match your account to a template with a list of buys and sells.</p>
+        </div>
+        <button class="outline" id="example">
+          <svg><use href="#sample" /></svg>Load example
+        </button>
+      </div>
+      <div class="cards">
+        <section id="left"></section>
+        <button id="swapRoles" title="Swap template and account" aria-label="Swap template and account">
+          <svg><use href="#swap" /></svg>
+        </button>
+        <section id="right"></section>
+      </div>
+      <section class="settings">
+        <div class="deposit">
+          <label for="amount">Add money <small>Optional</small></label>
+          <div class="field">
+            $<input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" /> CAD
+          </div>
+        </div>
+        <div class="strategy">
+          <b>How to invest</b>
+          <div class="tabs">
+            <button data-mode="full">Rebalance all</button><button data-mode="buy">Buy only</button
+            ><button data-mode="custom">Custom split</button>
+          </div>
+        </div>
+        <p id="hint"></p>
+        <div id="split"></div>
+      </section>
+      <div class="actions">
+        <span id="status" role="status"></span
+        ><button class="primary" id="calculate">
+          Calculate trades <svg><use href="#arrow" /></svg>
+        </button>
+      </div>
+      <section id="results" hidden></section>
+      <footer>All values in CAD. Include cash as CAD and use CAD market values for every holding.</footer>
+    </main>
+  </body>
+</html>
