@@ -12,9 +12,14 @@ The default keeps the template's CAD share in cash. **Invest the full deposit** 
 
 Choose **Create buy checklist** to track the deposit and purchases. This mode allocates only the money entered. To take existing holdings into account, choose **Rebalance an account**.
 
-## Run locally
+## Open Folio
 
-Use Node.js 22 or later. Run `npm ci` and then `npm start`. Open [Folio](http://127.0.0.1:4173/) on the same machine. Load example generates fictional symbols and random values.
+Install [Node.js](https://nodejs.org/) 22 or newer. While PR #1 is open, check out `feature/portfolio-rebalancer` to get the app. After it merges, use `main`.
+
+- **Mac** — Double-click **Open Folio.command** in the project folder. On first launch it runs `npm ci` if needed. It starts the local server or reuses the existing one and opens Folio in your default browser.
+- **Terminal** — In the project folder run `npm ci` once, then `npm start`. Keep the terminal running and open [Folio](http://127.0.0.1:4173/). If the server is already running, open the link directly.
+
+Choose **Load example** to try fictional holdings. Reuse an open tab to keep an in-progress checklist. Each new tab starts empty.
 
 ## Data handling
 
